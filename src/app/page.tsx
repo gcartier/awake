@@ -1,0 +1,498 @@
+"use client";
+
+import React, { useState, useEffect, useRef } from "react";
+import {
+  Session,
+  LandscapeProfile,
+  SanctuarySettings,
+  INITIAL_LANDSCAPES,
+  INITIAL_SETTINGS,
+} from "@/lib/sanctuary-storage";
+import { SessionHistoryPane } from "@/components/SessionHistoryPane";
+import { LandscapePane } from "@/components/LandscapePane";
+import { SanctuaryChat } from "@/components/SanctuaryChat";
+import { SettingsModal } from "@/components/SettingsModal";
+
+export default function AwakeSanctuary() {
+  const [isClient, setIsClient] = useState(false);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+
+  const [landscapes, setLandscapes] = useState<LandscapeProfile[]>(INITIAL_LANDSCAPES);
+  const [activeLandscapeIds, setActiveLandscapeIds] = useState<string[]>(["guillaume"]);
+  const [editingLandscapeId, setEditingLandscapeId] = useState<string>("guillaume");
+
+  const [settings, setSettings] = useState<SanctuarySettings>(INITIAL_SETTINGS);
+  const [theme, setTheme] = useState<"dark" | "light">("light");
+
+  const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
+  const [isLandscapeOpen, setIsLandscapeOpen] = useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+
+  const [isStreaming, setIsStreaming] = useState<boolean>(false);
+  const [streamingContent, setStreamingContent] = useState<string>("");
+
+  const [isHeaderVisible, setIsHeaderVisible] = useState<boolean>(true);
+  const lastScrollYRef = useRef<number>(0);
+
+  // Smart reveal on scroll: show when scrolling up, hide when scrolling down
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+      const prevScrollY = lastScrollYRef.current;
+      const diff = currentScrollY - prevScrollY;
+
+      // Always show when near the very top of the page
+      if (currentScrollY <= 20) {
+        setIsHeaderVisible(true);
+      } else if (diff < -8) {
+        // Scrolling up significantly
+        setIsHeaderVisible(true);
+      } else if (diff > 8) {
+        // Scrolling down significantly
+        setIsHeaderVisible(false);
+      }
+
+      lastScrollYRef.current = currentScrollY;
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+  useEffect(() => {
+    setIsClient(true);
+    try {
+      // Auto-import any old sessions if present
+      fetch("/api/import-old")
+        .then(() => fetch("/api/sessions"))
+        .then((res) => res.json())
+        .then((data) => {
+          if (Array.isArray(data) && data.length > 0) {
+            setSessions(data);
+            setActiveSessionId(data[0].id);
+          }
+        })
+        .catch(() => {});
+
+      // Load real sessions from disk via /api/sessions
+      fetch("/api/sessions")
+        .then((res) => res.json())
+        .then((data) => {
+          if (Array.isArray(data) && data.length > 0) {
+            setSessions(data);
+            setActiveSessionId(data[0].id);
+          } else {
+            const savedSessions = localStorage.getItem("awake_sessions");
+            if (savedSessions) {
+              const parsed = JSON.parse(savedSessions);
+              setSessions(parsed);
+              if (parsed.length > 0) {
+                setActiveSessionId(parsed[0].id);
+                // Migrate to disk
+                parsed.forEach((s: Session) => {
+                  fetch("/api/sessions", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(s),
+                  }).catch(() => {});
+                });
+              }
+            } else {
+              const initSession: Session = {
+                id: "session-" + Date.now(),
+                title: "Somatic Inquiry",
+                createdAt: new Date().toLocaleDateString([], { month: "short", day: "numeric" }),
+                updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                landscapeId: "guillaume",
+                messages: [],
+              };
+              setSessions([initSession]);
+              setActiveSessionId(initSession.id);
+              fetch("/api/sessions", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(initSession),
+              }).catch(() => {});
+            }
+          }
+        })
+        .catch(() => {});
+
+      // Load real .md files from disk via /api/landscapes
+      fetch("/api/landscapes")
+        .then((res) => res.json())
+        .then((data) => {
+          if (Array.isArray(data) && data.length > 0) {
+            setLandscapes(data);
+          }
+        })
+        .catch(() => {
+          const savedLandscapes = localStorage.getItem("awake_landscapes");
+          if (savedLandscapes) {
+            setLandscapes(JSON.parse(savedLandscapes));
+          }
+        });
+
+      const savedSettings = localStorage.getItem("awake_settings");
+      if (savedSettings) {
+        setSettings(JSON.parse(savedSettings));
+      }
+
+      const savedTheme = localStorage.getItem("awake_theme") as "dark" | "light" | null;
+      const initialTheme = savedTheme || "light";
+      setTheme(initialTheme);
+      if (initialTheme === "light") {
+        document.documentElement.setAttribute("data-theme", "light");
+      } else {
+        document.documentElement.removeAttribute("data-theme");
+      }
+    } catch {
+      // Fallback
+    }
+  }, []);
+
+  // Sync sessions to localStorage
+  useEffect(() => {
+    if (isClient && sessions.length > 0) {
+      localStorage.setItem("awake_sessions", JSON.stringify(sessions));
+    }
+  }, [sessions, isClient]);
+
+  // Sync landscapes to localStorage
+  useEffect(() => {
+    if (isClient) {
+      localStorage.setItem("awake_landscapes", JSON.stringify(landscapes));
+    }
+  }, [landscapes, isClient]);
+
+  // Sync settings to localStorage
+  useEffect(() => {
+    if (isClient) {
+      localStorage.setItem("awake_settings", JSON.stringify(settings));
+    }
+  }, [settings, isClient]);
+
+  const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0];
+
+  const handleToggleLandscape = (id: string) => {
+    setActiveLandscapeIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const getActiveLandscapesSummary = () => {
+    if (activeLandscapeIds.length === 0) return "No Landscape";
+    const selected = landscapes.filter((l) => activeLandscapeIds.includes(l.id));
+    if (selected.length === 0) return "Landscape";
+    return selected.map((l) => l.name).join(", ");
+  };
+
+  const getCombinedLandscapeContent = () => {
+    const selected = landscapes.filter((l) => activeLandscapeIds.includes(l.id));
+    if (selected.length === 0) return null;
+    return selected.map((l) => l.content).join("\n\n---\n\n");
+  };
+
+  const saveSessionToDisk = async (session: Session) => {
+    try {
+      await fetch("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(session),
+      });
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleCreateNewSession = () => {
+    const newSession: Session = {
+      id: "session-" + Date.now(),
+      title: "New Inquiry",
+      createdAt: new Date().toLocaleDateString([], { month: "short", day: "numeric" }),
+      updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      landscapeId: activeLandscapeIds[0] || null,
+      messages: [],
+    };
+    setSessions((prev) => [newSession, ...prev]);
+    setActiveSessionId(newSession.id);
+    setIsHistoryOpen(false);
+    saveSessionToDisk(newSession);
+  };
+
+  const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const updated = sessions.filter((s) => s.id !== id);
+    setSessions(updated);
+    if (activeSessionId === id) {
+      if (updated.length > 0) {
+        setActiveSessionId(updated[0].id);
+      } else {
+        handleCreateNewSession();
+      }
+    }
+
+    try {
+      await fetch(`/api/sessions?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleUpdateLandscape = async (id: string, content: string) => {
+    setLandscapes((prev) =>
+      prev.map((l) => (l.id === id ? { ...l, content } : l))
+    );
+
+    const target = landscapes.find((l) => l.id === id);
+    if (target) {
+      try {
+        await fetch("/api/landscapes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: target.filename, content }),
+        });
+      } catch {
+        // Fallback handled by local state
+      }
+    }
+  };
+
+  const handleToggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    localStorage.setItem("awake_theme", next);
+    if (next === "light") {
+      document.documentElement.setAttribute("data-theme", "light");
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+    }
+  };
+
+  const handleSendMessage = async (text: string) => {
+    if (!activeSession) return;
+
+    const userMessage = {
+      role: "user" as const,
+      content: text,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+
+    const newMessages = [...activeSession.messages, userMessage];
+
+    // Update session title on first message if needed
+    let updatedTitle = activeSession.title;
+    if (activeSession.messages.length === 0) {
+      updatedTitle = text.slice(0, 36) + (text.length > 36 ? "..." : "");
+    }
+
+    const updatedSession = {
+      ...activeSession,
+      title: updatedTitle,
+      updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      messages: newMessages,
+    };
+
+    setSessions((prev) =>
+      prev.map((s) => (s.id === activeSession.id ? updatedSession : s))
+    );
+    saveSessionToDisk(updatedSession);
+
+    setIsStreaming(true);
+    setStreamingContent("");
+
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: newMessages,
+          landscape: getCombinedLandscapeContent(),
+          apiKey: settings.apiKey,
+          model: settings.model,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to reach Awake sanctuary engine");
+      }
+
+      if (!response.body) {
+        throw new Error("No response body received from server");
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let accumulated = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value, { stream: true });
+        accumulated += chunk;
+        setStreamingContent(accumulated);
+      }
+
+      const assistantMessage = {
+        role: "assistant" as const,
+        content: accumulated,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+
+      const finalSession = {
+        ...updatedSession,
+        messages: [...newMessages, assistantMessage],
+      };
+
+      setSessions((prev) =>
+        prev.map((s) => (s.id === activeSession.id ? finalSession : s))
+      );
+      saveSessionToDisk(finalSession);
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : "Error contacting engine";
+      const errAssistantMessage = {
+        role: "assistant" as const,
+        content: `*A quiet pause in the sanctuary:* ${errMsg}\n\nPlease check your Gemini API key in Settings (the gear icon at the top right).`,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === activeSession.id
+            ? { ...updatedSession, messages: [...newMessages, errAssistantMessage] }
+            : s
+        )
+      );
+    } finally {
+      setIsStreaming(false);
+      setStreamingContent("");
+    }
+  };
+
+  const closePanes = () => {
+    setIsHistoryOpen(false);
+    setIsLandscapeOpen(false);
+  };
+
+  if (!isClient) {
+    return null; // Avoid hydration mismatch on initial mount
+  }
+
+  return (
+    <main className="min-h-screen bg-[var(--bg-sanctuary)] text-[var(--text-main)] flex flex-col relative overflow-hidden">
+      {/* Top Sanctuary Bar - Smart reveal on scroll */}
+      <header
+        className={`fixed top-0 inset-x-0 w-full px-6 py-4 border-b border-[var(--border-line)] flex items-center justify-between z-20 bg-[var(--bg-sanctuary)]/85 backdrop-blur-md transition-transform duration-300 ease-in-out ${
+          isHeaderVisible ? "translate-y-0 shadow-sm" : "-translate-y-full"
+        }`}
+      >
+        {/* Left: Sessions Drawer Toggle via Awake Title */}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsHistoryOpen(!isHistoryOpen)}
+            className="font-serif text-xl tracking-wide text-[var(--text-main)] hover:text-[var(--amber-soft)] transition-colors cursor-pointer text-left"
+            title="Toggle Sessions Archive"
+          >
+            Awake
+          </button>
+        </div>
+
+        {/* Right: Landscape & Settings Toggles */}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsLandscapeOpen(!isLandscapeOpen)}
+            className="px-3.5 py-2 rounded-xl bg-[var(--amber-glow)]/[0.07] border border-[var(--amber-glow)]/20 hover:bg-[var(--amber-glow)]/[0.12] hover:border-[var(--amber-glow)]/30 text-xs tracking-wider text-[var(--text-main)] transition-all cursor-pointer flex items-center gap-1.5"
+            title="Toggle Personal Landscape"
+          >
+            <span>{getActiveLandscapesSummary()}</span>
+          </button>
+
+          <button
+            onClick={handleToggleTheme}
+            className="p-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-line)] hover:border-[var(--border-glow)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-all cursor-pointer"
+            title={theme === "dark" ? "Switch to Light / Dawn Sanctuary" : "Switch to Dark / Twilight Sanctuary"}
+          >
+            {theme === "dark" ? (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+              </svg>
+            )}
+          </button>
+
+          <button
+            onClick={() => setIsSettingsOpen(true)}
+            className="p-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-line)] hover:border-[var(--border-glow)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-all cursor-pointer"
+            title="Sanctuary Engine Settings"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Sacred Chat Container */}
+      <div className="flex-1 flex flex-col pt-16">
+        <SanctuaryChat
+          messages={activeSession ? activeSession.messages : []}
+          isStreaming={isStreaming}
+          streamingContent={streamingContent}
+          onSendMessage={handleSendMessage}
+          onOpenLandscape={() => setIsLandscapeOpen(true)}
+          onScrollUp={() => setIsHeaderVisible(true)}
+          onScrollDown={() => setIsHeaderVisible(false)}
+        />
+      </div>
+
+      {/* Backdrop to auto-close drawers when clicking background or title bar */}
+      {(isHistoryOpen || isLandscapeOpen) && (
+        <div
+          onClick={closePanes}
+          className="fixed inset-0 z-[25] bg-black/[0.02] cursor-pointer"
+          title="Click to close"
+        />
+      )}
+
+      {/* Collapsible Session History Drawer */}
+      <SessionHistoryPane
+        isOpen={isHistoryOpen}
+        onToggle={() => setIsHistoryOpen(false)}
+        sessions={sessions}
+        activeSessionId={activeSessionId}
+        onSelectSession={(id) => {
+          setActiveSessionId(id);
+          setIsHistoryOpen(false);
+        }}
+        onNewSession={handleCreateNewSession}
+        onDeleteSession={handleDeleteSession}
+      />
+
+      {/* Collapsible Landscape Drawer */}
+      <LandscapePane
+        isOpen={isLandscapeOpen}
+        onToggle={() => setIsLandscapeOpen(false)}
+        landscapes={landscapes}
+        activeLandscapeIds={activeLandscapeIds}
+        editingLandscapeId={editingLandscapeId}
+        onToggleLandscape={handleToggleLandscape}
+        onSelectEditingLandscape={(id) => setEditingLandscapeId(id)}
+        onUpdateLandscape={handleUpdateLandscape}
+      />
+
+      {/* Engine Settings Modal */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        settings={settings}
+        onSaveSettings={(s) => setSettings(s)}
+      />
+    </main>
+  );
+}
