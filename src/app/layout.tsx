@@ -15,10 +15,11 @@ const lora = Lora({
 });
 
 export const metadata: Metadata = {
-  title: "Awake - Sanctuary for Inquiry & Somatic Welcoming",
+  title: "Awake - Sanctuary for Somatic Inquiry",
   description: "An intimate copilot for direct pointing, somatic presence, and shadow integration.",
   icons: {
-    icon: "/favicon.svg",
+    icon: "/icon.png",
+    apple: "/apple-icon.png",
   },
 };
 

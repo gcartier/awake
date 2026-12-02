@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Washi Paper Background Tile -->
+  <rect width="512" height="512" rx="116" fill="#f7f3eb"/>
+
+  <!-- Subtle Sanctuary Border (uniformly inset so all edges and corners match) -->
+  <rect x="3" y="3" width="506" height="506" rx="113" fill="none" stroke="#e3dac9" stroke-width="6"/>
+
+  <!-- Outer Circle: 48px proportional circle with subtle amber tint and glow border -->
+  <circle cx="256" cy="256" r="144" fill="#9e6425" fill-opacity="0.10" stroke="#9e6425" stroke-opacity="0.32" stroke-width="10"/>
+
+  <!-- Inner Amber Presence Pulse Circle: 12px proportional solid core -->
+  <circle cx="256" cy="256" r="42" fill="#9e6425"/>
+</svg>

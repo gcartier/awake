@@ -62,17 +62,8 @@ export default function AwakeSanctuary() {
   useEffect(() => {
     setIsClient(true);
     try {
-      // Auto-import any old sessions if present
-      fetch("/api/import-old")
-        .then(() => fetch("/api/sessions"))
-        .then((res) => res.json())
-        .then((data) => {
-          if (Array.isArray(data) && data.length > 0) {
-            setSessions(data);
-            setActiveSessionId(data[0].id);
-          }
-        })
-        .catch(() => {});
+      // Clear legacy localStorage cache so disk is the sole source of truth
+      localStorage.removeItem("awake_sessions");
 
       // Load real sessions from disk via /api/sessions
       fetch("/api/sessions")
@@ -82,38 +73,21 @@ export default function AwakeSanctuary() {
             setSessions(data);
             setActiveSessionId(data[0].id);
           } else {
-            const savedSessions = localStorage.getItem("awake_sessions");
-            if (savedSessions) {
-              const parsed = JSON.parse(savedSessions);
-              setSessions(parsed);
-              if (parsed.length > 0) {
-                setActiveSessionId(parsed[0].id);
-                // Migrate to disk
-                parsed.forEach((s: Session) => {
-                  fetch("/api/sessions", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(s),
-                  }).catch(() => {});
-                });
-              }
-            } else {
-              const initSession: Session = {
-                id: "session-" + Date.now(),
-                title: "Somatic Inquiry",
-                createdAt: new Date().toLocaleDateString([], { month: "short", day: "numeric" }),
-                updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                landscapeId: "guillaume",
-                messages: [],
-              };
-              setSessions([initSession]);
-              setActiveSessionId(initSession.id);
-              fetch("/api/sessions", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(initSession),
-              }).catch(() => {});
-            }
+            const initSession: Session = {
+              id: "session-" + Date.now(),
+              title: "Somatic Inquiry",
+              createdAt: new Date().toLocaleDateString([], { month: "short", day: "numeric" }),
+              updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              landscapeId: "guillaume",
+              messages: [],
+            };
+            setSessions([initSession]);
+            setActiveSessionId(initSession.id);
+            fetch("/api/sessions", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(initSession),
+            }).catch(() => {});
           }
         })
         .catch(() => {});
@@ -138,6 +112,21 @@ export default function AwakeSanctuary() {
         setSettings(JSON.parse(savedSettings));
       }
 
+      const savedActiveLandscapes = localStorage.getItem("awake_active_landscapes");
+      if (savedActiveLandscapes) {
+        try {
+          const parsed = JSON.parse(savedActiveLandscapes);
+          if (Array.isArray(parsed)) {
+            setActiveLandscapeIds(parsed);
+          }
+        } catch {}
+      }
+
+      const savedEditingLandscape = localStorage.getItem("awake_editing_landscape");
+      if (savedEditingLandscape) {
+        setEditingLandscapeId(savedEditingLandscape);
+      }
+
       const savedTheme = localStorage.getItem("awake_theme") as "dark" | "light" | null;
       const initialTheme = savedTheme || "light";
       setTheme(initialTheme);
@@ -150,13 +139,6 @@ export default function AwakeSanctuary() {
       // Fallback
     }
   }, []);
-
-  // Sync sessions to localStorage
-  useEffect(() => {
-    if (isClient && sessions.length > 0) {
-      localStorage.setItem("awake_sessions", JSON.stringify(sessions));
-    }
-  }, [sessions, isClient]);
 
   // Sync landscapes to localStorage
   useEffect(() => {
@@ -171,6 +153,19 @@ export default function AwakeSanctuary() {
       localStorage.setItem("awake_settings", JSON.stringify(settings));
     }
   }, [settings, isClient]);
+
+  // Sync active and editing landscapes to localStorage
+  useEffect(() => {
+    if (isClient) {
+      localStorage.setItem("awake_active_landscapes", JSON.stringify(activeLandscapeIds));
+    }
+  }, [activeLandscapeIds, isClient]);
+
+  useEffect(() => {
+    if (isClient) {
+      localStorage.setItem("awake_editing_landscape", editingLandscapeId);
+    }
+  }, [editingLandscapeId, isClient]);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0];
 

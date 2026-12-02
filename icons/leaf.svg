@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="116" fill="#f7f3eb"/>
+  <rect width="512" height="512" rx="116" fill="none" stroke="#e3dac9" stroke-width="6"/>
+  <!-- Bodhi Leaf Contour -->
+  <path d="M 256 100 
+           C 360 180, 380 320, 256 405 
+           C 132 320, 152 180, 256 100 Z" 
+        fill="#9e6425"/>
+  <!-- Inner Vein / Opening Light -->
+  <path d="M 256 140 
+           C 256 220, 256 320, 256 370" 
+        stroke="#f7f3eb" 
+        stroke-width="8" 
+        stroke-linecap="round"/>
+  <!-- Heart center glow -->
+  <circle cx="256" cy="275" r="24" fill="#f0c27b" opacity="0.9"/>
+</svg>

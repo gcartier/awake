@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="116" fill="#f7f3eb"/>
+  <rect width="512" height="512" rx="116" fill="none" stroke="#e3dac9" stroke-width="6"/>
+  <!-- Open Ensō Brush Stroke -->
+  <path d="M 330 380 
+           C 240 430, 110 370, 105 256 
+           C 100 142, 195 95, 275 100 
+           C 365 105, 415 180, 405 280 
+           C 398 340, 360 380, 310 395" 
+        fill="none" 
+        stroke="#9e6425" 
+        stroke-width="36" 
+        stroke-linecap="round" 
+        stroke-linejoin="round"/>
+  <!-- Central presence point -->
+  <circle cx="256" cy="256" r="16" fill="#c98a3b"/>
+</svg>

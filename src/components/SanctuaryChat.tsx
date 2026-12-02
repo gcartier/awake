@@ -77,13 +77,14 @@ export function SanctuaryChat({
   };
 
   return (
-    <div className="flex-1 w-full max-w-3xl mx-auto flex flex-col justify-between h-[calc(100vh-64px)]">
+    <div className="flex-1 w-full flex flex-col justify-between h-[calc(100vh-64px)] overflow-hidden">
       {/* Messages Stream */}
       <div
         ref={streamContainerRef}
         onScroll={handleContainerScroll}
-        className="flex-1 overflow-y-auto px-4 py-8 space-y-8"
+        className="flex-1 w-full overflow-y-auto overscroll-contain"
       >
+        <div className="w-full max-w-3xl mx-auto px-4 py-8 space-y-8">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center p-8 space-y-6 animate-fade-in my-auto">
             <div className="w-12 h-12 rounded-full bg-[var(--amber-glow)]/10 border border-[var(--border-glow)] flex items-center justify-center">
@@ -156,10 +157,12 @@ export function SanctuaryChat({
         )}
 
         <div ref={messagesEndRef} />
+        </div>
       </div>
 
       {/* Input Area */}
-      <div className="p-4 border-t border-[var(--border-line)] bg-[var(--bg-sanctuary)]/90 backdrop-blur-md">
+      <div className="w-full border-t border-[var(--border-line)] bg-[var(--bg-sanctuary)]/90 backdrop-blur-md">
+        <div className="w-full max-w-3xl mx-auto p-4">
         <form onSubmit={handleSubmit} className="relative flex items-end gap-3">
           <textarea
             ref={textareaRef}
@@ -183,6 +186,7 @@ export function SanctuaryChat({
             </svg>
           </button>
         </form>
+        </div>
       </div>
     </div>
   );
