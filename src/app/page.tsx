@@ -18,6 +18,14 @@ export default function AwakeSanctuary() {
   const [isClient, setIsClient] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const selectActiveSession = (id: string | null) => {
+    setActiveSessionId(id);
+    if (id) {
+      localStorage.setItem("awake_active_session_id", id);
+    } else {
+      localStorage.removeItem("awake_active_session_id");
+    }
+  };
 
   const [landscapes, setLandscapes] = useState<LandscapeProfile[]>(INITIAL_LANDSCAPES);
   const [activeLandscapeIds, setActiveLandscapeIds] = useState<string[]>(["guillaume"]);
@@ -86,7 +94,12 @@ export default function AwakeSanctuary() {
         .then((data) => {
           if (Array.isArray(data) && data.length > 0) {
             setSessions(data);
-            setActiveSessionId(data[0].id);
+            const savedSessionId = localStorage.getItem("awake_active_session_id");
+            if (savedSessionId && data.some((s) => s.id === savedSessionId)) {
+              setActiveSessionId(savedSessionId);
+            } else {
+              selectActiveSession(data[0].id);
+            }
           } else {
             const initSession: Session = {
               id: "session-" + Date.now(),
@@ -97,7 +110,7 @@ export default function AwakeSanctuary() {
               messages: [],
             };
             setSessions([initSession]);
-            setActiveSessionId(initSession.id);
+            selectActiveSession(initSession.id);
             fetch("/api/sessions", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -229,7 +242,7 @@ export default function AwakeSanctuary() {
       messages: [],
     };
     setSessions((prev) => [newSession, ...prev]);
-    setActiveSessionId(newSession.id);
+    selectActiveSession(newSession.id);
     saveSessionToDisk(newSession);
   };
 
@@ -257,7 +270,7 @@ export default function AwakeSanctuary() {
 
     if (activeSessionId && toRemoveSet.has(activeSessionId)) {
       if (updated.length > 0) {
-        setActiveSessionId(updated[0].id);
+        selectActiveSession(updated[0].id);
       } else {
         handleCreateNewSession();
       }
@@ -276,7 +289,7 @@ export default function AwakeSanctuary() {
       }
       return sortSessionsNewestFirst([restored, ...prev]);
     });
-    setActiveSessionId(id);
+    selectActiveSession(id);
 
     try {
       await fetch("/api/sessions", {
@@ -542,7 +555,6 @@ export default function AwakeSanctuary() {
             }
           }}
           className="fixed inset-0 z-[25] bg-black/[0.02] cursor-pointer"
-          title="Click to close"
         />
       )}
 
@@ -554,7 +566,7 @@ export default function AwakeSanctuary() {
         trashSessions={trashSessions}
         activeSessionId={activeSessionId}
         onSelectSession={(id) => {
-          setActiveSessionId(id);
+          selectActiveSession(id);
         }}
         onNewSession={handleCreateNewSession}
         onDeleteSession={handleDeleteSession}
