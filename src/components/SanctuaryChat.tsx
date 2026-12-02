@@ -5,6 +5,7 @@ import { Message } from "@/lib/sanctuary-storage";
 import { MarkdownContent } from "./MarkdownContent";
 
 interface SanctuaryChatProps {
+  sessionId?: string;
   messages: Message[];
   isStreaming: boolean;
   streamingContent: string;
@@ -15,6 +16,7 @@ interface SanctuaryChatProps {
 }
 
 export function SanctuaryChat({
+  sessionId,
   messages,
   isStreaming,
   streamingContent,
@@ -27,6 +29,7 @@ export function SanctuaryChat({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streamContainerRef = useRef<HTMLDivElement>(null);
   const lastScrollTopRef = useRef<number>(0);
+  const prevSessionIdRef = useRef<string | undefined>(sessionId);
 
   const handleContainerScroll = () => {
     if (!streamContainerRef.current) return;
@@ -49,9 +52,26 @@ export function SanctuaryChat({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
+  const scrollToTop = () => {
+    if (streamContainerRef.current) {
+      streamContainerRef.current.scrollTop = 0;
+    }
+  };
+
+  // When switching sessions, immediately scroll to the top
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, streamingContent]);
+    if (prevSessionIdRef.current !== sessionId) {
+      prevSessionIdRef.current = sessionId;
+      scrollToTop();
+    }
+  }, [sessionId]);
+
+  // When streaming or new message arrives in current session, scroll to bottom
+  useEffect(() => {
+    if (isStreaming || streamingContent) {
+      scrollToBottom();
+    }
+  }, [messages, streamingContent, isStreaming]);
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -80,6 +100,7 @@ export function SanctuaryChat({
     <div className="flex-1 w-full flex flex-col justify-between h-[calc(100vh-64px)] overflow-hidden">
       {/* Messages Stream */}
       <div
+        id="sanctuary-chat-stream"
         ref={streamContainerRef}
         onScroll={handleContainerScroll}
         className="flex-1 w-full overflow-y-auto overscroll-contain"

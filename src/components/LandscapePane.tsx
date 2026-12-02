@@ -45,19 +45,19 @@ export function LandscapePane({
 
   return (
     <aside
-      className={`fixed inset-y-0 right-0 z-30 w-96 bg-[var(--bg-card)] border-l border-[var(--border-line)] flex flex-col transition-transform duration-300 ease-in-out shadow-2xl ${
+      className={`fixed inset-y-0 right-0 z-30 w-72 sm:w-80 bg-[var(--bg-card)] border-l border-[var(--border-line)] flex flex-col transition-transform duration-300 ease-in-out shadow-2xl ${
         isOpen ? "translate-x-0" : "translate-x-full"
       }`}
     >
       {/* Pane Header */}
       <div className="p-4 border-b border-[var(--border-line)] flex items-center justify-between">
         <h2 className="font-serif text-sm tracking-wide text-[var(--text-main)] font-normal">
-          Landscape
+          Landscapes
         </h2>
         <button
           onClick={onToggle}
-          className="text-lg text-[var(--text-muted)] hover:text-[var(--text-main)] p-1.5 hover:bg-[var(--bg-input)] rounded-lg transition-colors cursor-pointer leading-none"
-          title="Close Landscape Pane"
+          className="text-xl text-[var(--text-muted)] hover:text-[var(--text-main)] p-1.5 hover:bg-[var(--bg-input)] rounded-lg transition-colors cursor-pointer leading-none"
+          title="Close Landscapes Pane"
         >
           &times;
         </button>

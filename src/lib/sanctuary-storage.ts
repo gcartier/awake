@@ -13,6 +13,66 @@ export interface Session {
   messages: Message[];
 }
 
+export function parseSessionTimestamp(dateStr?: string, fallbackId?: string): Date | null {
+  if (dateStr) {
+    if (/^\d{1,2}:\d{2}(:\d{2})?(\s?[APap][Mm])?$/.test(dateStr.trim())) {
+      // It's only a time string without date
+    } else {
+      const parsed = new Date(dateStr);
+      if (!isNaN(parsed.getTime())) {
+        return parsed;
+      }
+    }
+  }
+
+  if (fallbackId) {
+    const match = fallbackId.match(/(\d{10,13})/);
+    if (match) {
+      const ms = match[1].length === 10 ? parseInt(match[1], 10) * 1000 : parseInt(match[1], 10);
+      const parsed = new Date(ms);
+      if (!isNaN(parsed.getTime())) {
+        return parsed;
+      }
+    }
+  }
+
+  return null;
+}
+
+export function getSessionTime(session: Session): number {
+  const parsed =
+    parseSessionTimestamp(session.createdAt, session.id) ||
+    parseSessionTimestamp(session.updatedAt, session.id);
+  return parsed ? parsed.getTime() : 0;
+}
+
+export function formatSessionDate(session: Session): string {
+  const parsed =
+    parseSessionTimestamp(session.createdAt, session.id) ||
+    parseSessionTimestamp(session.updatedAt, session.id);
+
+  if (!parsed) {
+    return session.createdAt || session.updatedAt || "";
+  }
+
+  const now = new Date();
+  const isToday =
+    parsed.getFullYear() === now.getFullYear() &&
+    parsed.getMonth() === now.getMonth() &&
+    parsed.getDate() === now.getDate();
+
+  if (isToday) {
+    return parsed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+
+  // Always format as Month + Day (no year)
+  return parsed.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+export function sortSessionsNewestFirst(sessions: Session[]): Session[] {
+  return [...sessions].sort((a, b) => getSessionTime(b) - getSessionTime(a));
+}
+
 export interface LandscapeProfile {
   id: string;
   name: string;

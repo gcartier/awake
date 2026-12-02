@@ -7,6 +7,7 @@ import {
   SanctuarySettings,
   INITIAL_LANDSCAPES,
   INITIAL_SETTINGS,
+  sortSessionsNewestFirst,
 } from "@/lib/sanctuary-storage";
 import { SessionHistoryPane } from "@/components/SessionHistoryPane";
 import { LandscapePane } from "@/components/LandscapePane";
@@ -34,6 +35,20 @@ export default function AwakeSanctuary() {
 
   const [isHeaderVisible, setIsHeaderVisible] = useState<boolean>(true);
   const lastScrollYRef = useRef<number>(0);
+
+  const [trashSessions, setTrashSessions] = useState<Session[]>([]);
+
+  const loadTrash = async () => {
+    try {
+      const res = await fetch("/api/sessions?view=trash");
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        setTrashSessions(data);
+      }
+    } catch {
+      // Ignored
+    }
+  };
 
   // Smart reveal on scroll: show when scrolling up, hide when scrolling down
   useEffect(() => {
@@ -76,8 +91,8 @@ export default function AwakeSanctuary() {
             const initSession: Session = {
               id: "session-" + Date.now(),
               title: "Somatic Inquiry",
-              createdAt: new Date().toLocaleDateString([], { month: "short", day: "numeric" }),
-              updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
               landscapeId: "guillaume",
               messages: [],
             };
@@ -91,6 +106,9 @@ export default function AwakeSanctuary() {
           }
         })
         .catch(() => {});
+
+      // Load trash sessions from disk
+      loadTrash();
 
       // Load real .md files from disk via /api/landscapes
       fetch("/api/landscapes")
@@ -201,30 +219,25 @@ export default function AwakeSanctuary() {
   };
 
   const handleCreateNewSession = () => {
+    const now = new Date();
     const newSession: Session = {
       id: "session-" + Date.now(),
       title: "New Inquiry",
-      createdAt: new Date().toLocaleDateString([], { month: "short", day: "numeric" }),
-      updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
       landscapeId: activeLandscapeIds[0] || null,
       messages: [],
     };
     setSessions((prev) => [newSession, ...prev]);
     setActiveSessionId(newSession.id);
-    setIsHistoryOpen(false);
     saveSessionToDisk(newSession);
   };
 
   const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const updated = sessions.filter((s) => s.id !== id);
-    setSessions(updated);
-    if (activeSessionId === id) {
-      if (updated.length > 0) {
-        setActiveSessionId(updated[0].id);
-      } else {
-        handleCreateNewSession();
-      }
+    const targetSession = sessions.find((s) => s.id === id);
+    if (targetSession) {
+      setTrashSessions((prev) => [targetSession, ...prev.filter((s) => s.id !== id)]);
     }
 
     try {
@@ -233,6 +246,75 @@ export default function AwakeSanctuary() {
       });
     } catch {
       // Fallback
+    }
+  };
+
+  const handlePruneActiveSessions = (idsToRemove: string[]) => {
+    if (idsToRemove.length === 0) return;
+    const toRemoveSet = new Set(idsToRemove);
+    const updated = sessions.filter((s) => !toRemoveSet.has(s.id));
+    setSessions(updated);
+
+    if (activeSessionId && toRemoveSet.has(activeSessionId)) {
+      if (updated.length > 0) {
+        setActiveSessionId(updated[0].id);
+      } else {
+        handleCreateNewSession();
+      }
+    }
+  };
+
+  const handleRestoreSession = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const restored = trashSessions.find((s) => s.id === id) || sessions.find((s) => s.id === id);
+    if (!restored) return;
+
+    // Add to active sessions without duplicating and preserve chronological ordering (newest first)
+    setSessions((prev) => {
+      if (prev.some((s) => s.id === id)) {
+        return prev;
+      }
+      return sortSessionsNewestFirst([restored, ...prev]);
+    });
+    setActiveSessionId(id);
+
+    try {
+      await fetch("/api/sessions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore", id }),
+      });
+    } catch {
+      // Ignored
+    }
+  };
+
+  const handlePruneTrashSessions = (idsToRemove: string[]) => {
+    if (idsToRemove.length === 0) return;
+    const toRemoveSet = new Set(idsToRemove);
+    setTrashSessions((prev) => prev.filter((s) => !toRemoveSet.has(s.id)));
+  };
+
+  const handlePurgeSession = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setTrashSessions((prev) => prev.filter((s) => s.id !== id));
+    try {
+      await fetch(`/api/sessions?id=${encodeURIComponent(id)}&purge=true`, {
+        method: "DELETE",
+      });
+    } catch {
+      // Ignored
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    setTrashSessions([]);
+    try {
+      await fetch("/api/sessions?purge=true", {
+        method: "DELETE",
+      });
+    } catch {
+      // Ignored
     }
   };
 
@@ -277,16 +359,17 @@ export default function AwakeSanctuary() {
 
     const newMessages = [...activeSession.messages, userMessage];
 
-    // Update session title on first message if needed
+    // Update session title on first message if needed: use the full initial inquiry
     let updatedTitle = activeSession.title;
     if (activeSession.messages.length === 0) {
-      updatedTitle = text.slice(0, 36) + (text.length > 36 ? "..." : "");
+      updatedTitle = text.trim();
     }
 
+    const now = new Date();
     const updatedSession = {
       ...activeSession,
       title: updatedTitle,
-      updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      updatedAt: now.toISOString(),
       messages: newMessages,
     };
 
@@ -399,7 +482,7 @@ export default function AwakeSanctuary() {
           <button
             onClick={() => setIsLandscapeOpen(!isLandscapeOpen)}
             className="px-3.5 py-2 rounded-xl bg-[var(--amber-glow)]/[0.07] border border-[var(--amber-glow)]/20 hover:bg-[var(--amber-glow)]/[0.12] hover:border-[var(--amber-glow)]/30 text-xs tracking-wider text-[var(--text-main)] transition-all cursor-pointer flex items-center gap-1.5"
-            title="Toggle Personal Landscape"
+            title="Toggle Personal Landscapes"
           >
             <span>{getActiveLandscapesSummary()}</span>
           </button>
@@ -436,6 +519,7 @@ export default function AwakeSanctuary() {
       {/* Main Sacred Chat Container */}
       <div className="flex-1 flex flex-col pt-16">
         <SanctuaryChat
+          sessionId={activeSessionId}
           messages={activeSession ? activeSession.messages : []}
           isStreaming={isStreaming}
           streamingContent={streamingContent}
@@ -450,6 +534,13 @@ export default function AwakeSanctuary() {
       {(isHistoryOpen || isLandscapeOpen) && (
         <div
           onClick={closePanes}
+          onWheel={(e) => {
+            // Forward mouse wheel scrolling to the chat container while panes are open
+            const chatEl = document.querySelector("#sanctuary-chat-stream");
+            if (chatEl) {
+              chatEl.scrollTop += e.deltaY;
+            }
+          }}
           className="fixed inset-0 z-[25] bg-black/[0.02] cursor-pointer"
           title="Click to close"
         />
@@ -460,13 +551,18 @@ export default function AwakeSanctuary() {
         isOpen={isHistoryOpen}
         onToggle={() => setIsHistoryOpen(false)}
         sessions={sessions}
+        trashSessions={trashSessions}
         activeSessionId={activeSessionId}
         onSelectSession={(id) => {
           setActiveSessionId(id);
-          setIsHistoryOpen(false);
         }}
         onNewSession={handleCreateNewSession}
         onDeleteSession={handleDeleteSession}
+        onRestoreSession={handleRestoreSession}
+        onPurgeSession={handlePurgeSession}
+        onEmptyTrash={handleEmptyTrash}
+        onPruneActiveSessions={handlePruneActiveSessions}
+        onPruneTrashSessions={handlePruneTrashSessions}
       />
 
       {/* Collapsible Landscape Drawer */}
