@@ -361,36 +361,7 @@ export default function AwakeSanctuary() {
     }
   };
 
-  const handleSendMessage = async (text: string) => {
-    if (!activeSession) return;
-
-    const userMessage = {
-      role: "user" as const,
-      content: text,
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    };
-
-    const newMessages = [...activeSession.messages, userMessage];
-
-    // Update session title on first message if needed: use the full initial inquiry
-    let updatedTitle = activeSession.title;
-    if (activeSession.messages.length === 0) {
-      updatedTitle = text.trim();
-    }
-
-    const now = new Date();
-    const updatedSession = {
-      ...activeSession,
-      title: updatedTitle,
-      updatedAt: now.toISOString(),
-      messages: newMessages,
-    };
-
-    setSessions((prev) =>
-      prev.map((s) => (s.id === activeSession.id ? updatedSession : s))
-    );
-    saveSessionToDisk(updatedSession);
-
+  const executeChatStream = async (sessionToRun: SanctuarySession, messagesPayload: Message[]) => {
     setIsStreaming(true);
     setStreamingContent("");
 
@@ -399,7 +370,7 @@ export default function AwakeSanctuary() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: newMessages,
+          messages: messagesPayload,
           landscape: getCombinedLandscapeContent(),
           apiKey: settings.apiKey,
           model: settings.model,
@@ -434,12 +405,12 @@ export default function AwakeSanctuary() {
       };
 
       const finalSession = {
-        ...updatedSession,
-        messages: [...newMessages, assistantMessage],
+        ...sessionToRun,
+        messages: [...messagesPayload, assistantMessage],
       };
 
       setSessions((prev) =>
-        prev.map((s) => (s.id === activeSession.id ? finalSession : s))
+        prev.map((s) => (s.id === sessionToRun.id ? finalSession : s))
       );
       saveSessionToDisk(finalSession);
     } catch (err: unknown) {
@@ -451,8 +422,8 @@ export default function AwakeSanctuary() {
       };
       setSessions((prev) =>
         prev.map((s) =>
-          s.id === activeSession.id
-            ? { ...updatedSession, messages: [...newMessages, errAssistantMessage] }
+          s.id === sessionToRun.id
+            ? { ...sessionToRun, messages: [...messagesPayload, errAssistantMessage] }
             : s
         )
       );
@@ -460,6 +431,73 @@ export default function AwakeSanctuary() {
       setIsStreaming(false);
       setStreamingContent("");
     }
+  };
+
+  const handleSendMessage = async (text: string) => {
+    if (!activeSession) return;
+
+    const userMessage = {
+      role: "user" as const,
+      content: text,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+
+    const newMessages = [...activeSession.messages, userMessage];
+
+    // Update session title on first message if needed: use the full initial inquiry
+    let updatedTitle = activeSession.title;
+    if (activeSession.messages.length === 0) {
+      updatedTitle = text.trim();
+    }
+
+    const now = new Date();
+    const updatedSession = {
+      ...activeSession,
+      title: updatedTitle,
+      updatedAt: now.toISOString(),
+      messages: newMessages,
+    };
+
+    setSessions((prev) =>
+      prev.map((s) => (s.id === activeSession.id ? updatedSession : s))
+    );
+    saveSessionToDisk(updatedSession);
+
+    await executeChatStream(updatedSession, newMessages);
+  };
+
+  const handleEditMessage = async (index: number, newText: string) => {
+    if (!activeSession) return;
+
+    const userMessage = {
+      role: "user" as const,
+      content: newText,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+
+    // Keep messages prior to this edited message, then append edited question
+    const baseMessages = activeSession.messages.slice(0, index);
+    const newMessages = [...baseMessages, userMessage];
+
+    let updatedTitle = activeSession.title;
+    if (index === 0) {
+      updatedTitle = newText.trim();
+    }
+
+    const now = new Date();
+    const updatedSession = {
+      ...activeSession,
+      title: updatedTitle,
+      updatedAt: now.toISOString(),
+      messages: newMessages,
+    };
+
+    setSessions((prev) =>
+      prev.map((s) => (s.id === activeSession.id ? updatedSession : s))
+    );
+    saveSessionToDisk(updatedSession);
+
+    await executeChatStream(updatedSession, newMessages);
   };
 
   const closePanes = () => {
@@ -537,6 +575,7 @@ export default function AwakeSanctuary() {
           isStreaming={isStreaming}
           streamingContent={streamingContent}
           onSendMessage={handleSendMessage}
+          onEditMessage={handleEditMessage}
           onOpenLandscape={() => setIsLandscapeOpen(true)}
           onScrollUp={() => setIsHeaderVisible(true)}
           onScrollDown={() => setIsHeaderVisible(false)}
