@@ -90,7 +90,7 @@ export function SessionHistoryPane({
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-30 w-72 sm:w-80 bg-[var(--bg-card)] border-r border-[var(--border-line)] flex flex-col transition-transform duration-300 ease-in-out shadow-xl ${
+      className={`fixed inset-y-0 left-0 z-50 w-72 sm:w-80 bg-[var(--bg-card)] border-r border-[var(--border-line)] flex flex-col transition-transform duration-300 ease-in-out shadow-xl ${
         isOpen ? "translate-x-0" : "-translate-x-full"
       }`}
     >
@@ -230,6 +230,12 @@ export function SessionHistoryPane({
                 <div className="flex items-center gap-2">
                   <span className="text-[var(--text-muted)]">Permanently delete all?</span>
                   <button
+                    onClick={() => setConfirmingEmptyTrash(false)}
+                    className="px-2 py-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-input)] transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
                     onClick={() => {
                       setConfirmingEmptyTrash(false);
                       onEmptyTrash();
@@ -237,12 +243,6 @@ export function SessionHistoryPane({
                     className="px-2 py-0.5 rounded bg-rose-500/15 text-[var(--rose-dusk)] hover:bg-rose-500/25 transition-colors cursor-pointer font-medium"
                   >
                     Confirm
-                  </button>
-                  <button
-                    onClick={() => setConfirmingEmptyTrash(false)}
-                    className="px-2 py-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-input)] transition-colors cursor-pointer"
-                  >
-                    Cancel
                   </button>
                 </div>
               ) : (

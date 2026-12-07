@@ -513,14 +513,28 @@ export default function AwakeSanctuary() {
     <main className="min-h-screen bg-[var(--bg-sanctuary)] text-[var(--text-main)] flex flex-col relative overflow-hidden">
       {/* Top Sanctuary Bar - Smart reveal on scroll */}
       <header
-        className={`fixed top-0 inset-x-0 w-full px-6 py-4 border-b border-[var(--border-line)] flex items-center justify-between z-20 bg-[var(--bg-sanctuary)]/85 backdrop-blur-md transition-transform duration-300 ease-in-out ${
+        onClick={(e) => {
+          if (isHistoryOpen || isLandscapeOpen) {
+            // If the user clicked directly on the header bar or non-interactive space, close open panes
+            const target = e.target as HTMLElement;
+            if (!target.closest("button") && !target.closest("input") && !target.closest("textarea")) {
+              closePanes();
+            }
+          }
+        }}
+        className={`fixed top-0 inset-x-0 w-full px-6 py-4 border-b border-[var(--border-line)] flex items-center justify-between z-40 bg-[var(--bg-sanctuary)]/85 backdrop-blur-md transition-transform duration-300 ease-in-out ${
           isHeaderVisible ? "translate-y-0 shadow-sm" : "-translate-y-full"
         }`}
       >
         {/* Left: Sessions Drawer Toggle via Awake Title */}
         <div className="flex items-center gap-3">
           <button
-            onClick={() => setIsHistoryOpen(!isHistoryOpen)}
+            onClick={() => {
+              if (!isHistoryOpen) {
+                setIsLandscapeOpen(false);
+              }
+              setIsHistoryOpen(!isHistoryOpen);
+            }}
             className="font-serif text-xl tracking-wide text-[var(--text-main)] hover:text-[var(--amber-soft)] transition-colors cursor-pointer text-left"
             title="Toggle Sessions Archive"
           >
@@ -531,7 +545,12 @@ export default function AwakeSanctuary() {
         {/* Right: Landscape & Settings Toggles */}
         <div className="flex items-center gap-3">
           <button
-            onClick={() => setIsLandscapeOpen(!isLandscapeOpen)}
+            onClick={() => {
+              if (!isLandscapeOpen) {
+                setIsHistoryOpen(false);
+              }
+              setIsLandscapeOpen(!isLandscapeOpen);
+            }}
             className="px-3.5 py-2 rounded-xl bg-[var(--amber-glow)]/[0.07] border border-[var(--amber-glow)]/20 hover:bg-[var(--amber-glow)]/[0.12] hover:border-[var(--amber-glow)]/30 text-xs tracking-wider text-[var(--text-main)] transition-all cursor-pointer flex items-center gap-1.5"
             title="Toggle Personal Landscapes"
           >
@@ -568,15 +587,20 @@ export default function AwakeSanctuary() {
       </header>
 
       {/* Main Sacred Chat Container */}
-      <div className="flex-1 flex flex-col pt-16">
+      <div className="flex-1 flex flex-col pt-16 relative">
         <SanctuaryChat
           sessionId={activeSessionId}
           messages={activeSession ? activeSession.messages : []}
           isStreaming={isStreaming}
           streamingContent={streamingContent}
+          isPaneOpen={isHistoryOpen || isLandscapeOpen}
+          onClosePanes={closePanes}
           onSendMessage={handleSendMessage}
           onEditMessage={handleEditMessage}
-          onOpenLandscape={() => setIsLandscapeOpen(true)}
+          onOpenLandscape={() => {
+            setIsHistoryOpen(false);
+            setIsLandscapeOpen(true);
+          }}
           onScrollUp={() => setIsHeaderVisible(true)}
           onScrollDown={() => setIsHeaderVisible(false)}
         />
@@ -585,7 +609,21 @@ export default function AwakeSanctuary() {
       {/* Backdrop to auto-close drawers when clicking background or title bar */}
       {(isHistoryOpen || isLandscapeOpen) && (
         <div
-          onClick={closePanes}
+          onClick={(e) => {
+            closePanes();
+            const textareaEl = document.querySelector("#sanctuary-chat-input") as HTMLTextAreaElement | null;
+            if (textareaEl) {
+              const rect = textareaEl.getBoundingClientRect();
+              if (
+                e.clientX >= rect.left &&
+                e.clientX <= rect.right &&
+                e.clientY >= rect.top &&
+                e.clientY <= rect.bottom
+              ) {
+                textareaEl.focus();
+              }
+            }
+          }}
           onWheel={(e) => {
             // Forward mouse wheel scrolling to the chat container while panes are open
             const chatEl = document.querySelector("#sanctuary-chat-stream");

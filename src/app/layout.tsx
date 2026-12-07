@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Source_Sans_3, Lora } from "next/font/google";
 import "./globals.css";
+import Script from "next/script";
 
 const sourceSans = Source_Sans_3({
   variable: "--font-source-sans",
@@ -32,6 +33,23 @@ export default function RootLayout({
     <html lang="en" data-theme="light">
       <body className={`${sourceSans.variable} ${lora.variable} antialiased selection:bg-[#d89b53]/20`}>
         {children}
+        <Script id="suppress-default-context-menu" strategy="afterInteractive">
+          {`
+            window.addEventListener('contextmenu', function(e) {
+              const selection = window.getSelection();
+              const hasSelection = selection && !selection.isCollapsed && selection.toString().trim().length > 0;
+              const target = e.target;
+              const isEditable = target && (
+                target.tagName === 'INPUT' ||
+                target.tagName === 'TEXTAREA' ||
+                target.isContentEditable
+              );
+              if (!hasSelection && !isEditable) {
+                e.preventDefault();
+              }
+            });
+          `}
+        </Script>
       </body>
     </html>
   );

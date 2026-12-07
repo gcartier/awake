@@ -45,7 +45,7 @@ export function LandscapePane({
 
   return (
     <aside
-      className={`fixed inset-y-0 right-0 z-30 w-72 sm:w-80 bg-[var(--bg-card)] border-l border-[var(--border-line)] flex flex-col transition-transform duration-300 ease-in-out shadow-2xl ${
+      className={`fixed inset-y-0 right-0 z-50 w-72 sm:w-80 bg-[var(--bg-card)] border-l border-[var(--border-line)] flex flex-col transition-transform duration-300 ease-in-out shadow-2xl ${
         isOpen ? "translate-x-0" : "translate-x-full"
       }`}
     >

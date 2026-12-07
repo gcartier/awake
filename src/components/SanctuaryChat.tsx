@@ -9,6 +9,8 @@ interface SanctuaryChatProps {
   messages: Message[];
   isStreaming: boolean;
   streamingContent: string;
+  isPaneOpen?: boolean;
+  onClosePanes?: () => void;
   onSendMessage: (text: string) => void;
   onEditMessage?: (index: number, newText: string) => void;
   onOpenLandscape?: () => void;
@@ -21,6 +23,8 @@ export function SanctuaryChat({
   messages,
   isStreaming,
   streamingContent,
+  isPaneOpen = false,
+  onClosePanes,
   onSendMessage,
   onEditMessage,
   onScrollUp,
@@ -31,12 +35,23 @@ export function SanctuaryChat({
   const [editingText, setEditingText] = useState("");
   const [hoveredMessageIndex, setHoveredMessageIndex] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [isAtBottom, setIsAtBottom] = useState(true);
+  const [showScrollBottomPill, setShowScrollBottomPill] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editTextareaRef = useRef<HTMLTextAreaElement>(null);
   const streamContainerRef = useRef<HTMLDivElement>(null);
   const lastScrollTopRef = useRef<number>(0);
   const prevSessionIdRef = useRef<string | undefined>(sessionId);
+  const prevIsPaneOpenRef = useRef<boolean>(isPaneOpen);
+  const isAtBottomRef = useRef<boolean>(true);
+
+  const checkIfAtBottom = () => {
+    if (!streamContainerRef.current) return true;
+    const { scrollTop, scrollHeight, clientHeight } = streamContainerRef.current;
+    // Consider at bottom if within 80px
+    return scrollHeight - scrollTop - clientHeight < 80;
+  };
 
   const handleContainerScroll = () => {
     if (!streamContainerRef.current) return;
@@ -53,6 +68,20 @@ export function SanctuaryChat({
     }
 
     lastScrollTopRef.current = currentScrollTop;
+
+    const atBottom = checkIfAtBottom();
+    isAtBottomRef.current = atBottom;
+    setIsAtBottom(atBottom);
+
+    if (atBottom) {
+      setShowScrollBottomPill(false);
+    } else if (diff < -4) {
+      // User scrolled up away from bottom -> show the pill
+      setShowScrollBottomPill(true);
+    } else if (diff > 4) {
+      // User is scrolling down -> hide the pill so it doesn't obstruct reading
+      setShowScrollBottomPill(false);
+    }
   };
 
   const cancelEdit = () => {
@@ -60,8 +89,13 @@ export function SanctuaryChat({
     setHoveredMessageIndex(null);
   };
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  const scrollToBottom = (smooth = true) => {
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: smooth ? "smooth" : "auto" });
+      isAtBottomRef.current = true;
+      setIsAtBottom(true);
+      setShowScrollBottomPill(false);
+    }
   };
 
   const scrollToTop = () => {
@@ -70,6 +104,25 @@ export function SanctuaryChat({
     }
   };
 
+  // When switching sessions or messages update, re-check if content overflows and user is not at bottom
+  useEffect(() => {
+    const checkOverflow = () => {
+      if (streamContainerRef.current) {
+        const { scrollHeight, clientHeight } = streamContainerRef.current;
+        const atBottom = checkIfAtBottom();
+        setShowScrollBottomPill(!atBottom && scrollHeight > clientHeight);
+      }
+    };
+
+    // Check across multiple animation frames to ensure React and layout paint have finished
+    const timer1 = setTimeout(checkOverflow, 40);
+    const timer2 = setTimeout(checkOverflow, 120);
+    return () => {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+    };
+  }, [sessionId, messages]);
+
   // When switching sessions, immediately scroll to the top and reset edit/hover state
   useEffect(() => {
     if (prevSessionIdRef.current !== sessionId) {
@@ -77,14 +130,34 @@ export function SanctuaryChat({
       setEditingIndex(null);
       setEditingText("");
       setHoveredMessageIndex(null);
+      isAtBottomRef.current = false;
+      setIsAtBottom(false);
       scrollToTop();
     }
   }, [sessionId]);
 
-  // When streaming or new message arrives in current session, scroll to bottom
+  // When a side pane closes or opens, re-evaluate scroll pill visibility
+  useEffect(() => {
+    if (prevIsPaneOpenRef.current && !isPaneOpen) {
+      // Pane just closed
+      if (streamContainerRef.current) {
+        const { scrollHeight, clientHeight } = streamContainerRef.current;
+        const atBottom = checkIfAtBottom();
+        isAtBottomRef.current = atBottom;
+        setIsAtBottom(atBottom);
+        // Show pill if content extends beyond visible area and we're not already at the bottom
+        setShowScrollBottomPill(!atBottom && scrollHeight > clientHeight);
+      }
+    }
+    prevIsPaneOpenRef.current = isPaneOpen;
+  }, [isPaneOpen]);
+
+  // When streaming or new message arrives in current session, scroll to bottom only if user hasn't scrolled up
   useEffect(() => {
     if (isStreaming || streamingContent) {
-      scrollToBottom();
+      if (isAtBottomRef.current) {
+        scrollToBottom();
+      }
     }
   }, [messages, streamingContent, isStreaming]);
 
@@ -105,6 +178,10 @@ export function SanctuaryChat({
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
+    // Re-engage autoscroll when user sends a message
+    isAtBottomRef.current = true;
+    setIsAtBottom(true);
+    scrollToBottom();
   };
 
   const handleEditSubmit = (index: number) => {
@@ -145,8 +222,14 @@ export function SanctuaryChat({
     e.target.style.height = `${Math.min(e.target.scrollHeight, 200)}px`;
   };
 
+  const shouldShowPill =
+    showScrollBottomPill &&
+    messages.length > 0;
+
   return (
-    <div className="flex-1 w-full flex flex-col justify-between h-[calc(100vh-64px)] overflow-hidden">
+    <div
+      className="flex-1 w-full flex flex-col justify-between h-[calc(100vh-64px)] overflow-hidden"
+    >
       {/* Messages Stream */}
       <div
         id="sanctuary-chat-stream"
@@ -318,14 +401,49 @@ export function SanctuaryChat({
       </div>
 
       {/* Input Area */}
-      <div className="w-full border-t border-[var(--border-line)] bg-[var(--bg-sanctuary)]/90 backdrop-blur-md">
+      <div
+        onClick={() => {
+          if (isPaneOpen) onClosePanes?.();
+        }}
+        className="relative z-30 w-full border-t border-[var(--border-line)] bg-[var(--bg-sanctuary)]/90 backdrop-blur-md"
+      >
+        {/* Scroll to bottom button: shown only when scrolled up, hides when scrolling down */}
+        {shouldShowPill && (
+          <button
+            id="sanctuary-scroll-bottom-pill"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (onClosePanes) onClosePanes();
+              scrollToBottom(true);
+            }}
+            aria-label="Scroll to bottom"
+            className="absolute -top-11 left-1/2 -translate-x-1/2 z-40 p-2 rounded-full bg-[var(--bg-card)]/90 hover:bg-[var(--bg-card)] border border-[var(--border-line)] hover:border-[var(--border-glow)] shadow-md backdrop-blur text-[var(--text-muted)] hover:text-[var(--text-main)] transition-all animate-fade-in group cursor-pointer"
+          >
+            <svg
+              className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--amber-soft)] group-hover:translate-y-0.5 transition-all"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+            </svg>
+          </button>
+        )}
+
         <div className="w-full max-w-3xl mx-auto p-4">
         <form onSubmit={handleSubmit} className="relative flex items-end gap-3">
           <textarea
+            id="sanctuary-chat-input"
             ref={textareaRef}
             value={inputText}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
+            onFocus={() => {
+              if (isPaneOpen) onClosePanes?.();
+            }}
+            onClick={() => {
+              if (isPaneOpen) onClosePanes?.();
+            }}
             placeholder="Speak from the body... what sensation is present? (Shift+Enter for newline)"
             rows={1}
             disabled={isStreaming}
