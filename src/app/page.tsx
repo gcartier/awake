@@ -46,6 +46,18 @@ export default function AwakeSanctuary() {
 
   const [trashSessions, setTrashSessions] = useState<Session[]>([]);
 
+  const loadLandscapes = async () => {
+    try {
+      const res = await fetch("/api/landscapes");
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        setLandscapes(data);
+      }
+    } catch {
+      // Ignored
+    }
+  };
+
   const loadTrash = async () => {
     try {
       const res = await fetch("/api/sessions?view=trash");
@@ -124,19 +136,12 @@ export default function AwakeSanctuary() {
       loadTrash();
 
       // Load real .md files from disk via /api/landscapes
-      fetch("/api/landscapes")
-        .then((res) => res.json())
-        .then((data) => {
-          if (Array.isArray(data) && data.length > 0) {
-            setLandscapes(data);
-          }
-        })
-        .catch(() => {
-          const savedLandscapes = localStorage.getItem("awake_landscapes");
-          if (savedLandscapes) {
-            setLandscapes(JSON.parse(savedLandscapes));
-          }
-        });
+      loadLandscapes().catch(() => {
+        const savedLandscapes = localStorage.getItem("awake_landscapes");
+        if (savedLandscapes) {
+          setLandscapes(JSON.parse(savedLandscapes));
+        }
+      });
 
       const savedSettings = localStorage.getItem("awake_settings");
       if (savedSettings) {
@@ -170,6 +175,34 @@ export default function AwakeSanctuary() {
       // Fallback
     }
   }, []);
+
+  // Listen for external landscape file changes via Server-Sent Events
+  useEffect(() => {
+    if (!isClient) return;
+
+    let eventSource: EventSource | null = null;
+    try {
+      eventSource = new EventSource("/api/landscapes/events");
+      eventSource.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === "change") {
+            loadLandscapes();
+          }
+        } catch {
+          // Ignore parse errors
+        }
+      };
+    } catch {
+      // EventSource not supported or failed
+    }
+
+    return () => {
+      if (eventSource) {
+        eventSource.close();
+      }
+    };
+  }, [isClient]);
 
   // Sync landscapes to localStorage
   useEffect(() => {
