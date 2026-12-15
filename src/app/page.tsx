@@ -18,10 +18,23 @@ export default function AwakeSanctuary() {
   const [isClient, setIsClient] = useState(false);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const selectActiveSession = (id: string | null) => {
+  const selectActiveSession = (id: string | null, sessionList?: Session[]) => {
     setActiveSessionId(id);
     if (id) {
       localStorage.setItem("awake_active_session_id", id);
+      const list = sessionList || sessions;
+      const target = list.find((s) => s.id === id);
+      if (target) {
+        const loadedIds = Array.isArray(target.landscapeIds) && target.landscapeIds.length > 0
+          ? target.landscapeIds
+          : target.landscapeId
+          ? [target.landscapeId]
+          : ["guillaume"];
+        setActiveLandscapeIds(loadedIds);
+        if (loadedIds[0]) {
+          setEditingLandscapeId(loadedIds[0]);
+        }
+      }
     } else {
       localStorage.removeItem("awake_active_session_id");
     }
@@ -101,16 +114,29 @@ export default function AwakeSanctuary() {
       localStorage.removeItem("awake_sessions");
 
       // Load real sessions from disk via /api/sessions
+      const savedSessionId = localStorage.getItem("awake_active_session_id");
       fetch("/api/sessions")
         .then((res) => res.json())
         .then((data) => {
           if (Array.isArray(data) && data.length > 0) {
             setSessions(data);
-            const savedSessionId = localStorage.getItem("awake_active_session_id");
-            if (savedSessionId && data.some((s) => s.id === savedSessionId)) {
-              setActiveSessionId(savedSessionId);
-            } else {
-              selectActiveSession(data[0].id);
+            const targetSession =
+              savedSessionId && data.find((s) => s.id === savedSessionId)
+                ? data.find((s) => s.id === savedSessionId)!
+                : data[0];
+
+            setActiveSessionId(targetSession.id);
+            localStorage.setItem("awake_active_session_id", targetSession.id);
+
+            const loadedIds =
+              Array.isArray(targetSession.landscapeIds) && targetSession.landscapeIds.length > 0
+                ? targetSession.landscapeIds
+                : targetSession.landscapeId
+                ? [targetSession.landscapeId]
+                : ["guillaume"];
+            setActiveLandscapeIds(loadedIds);
+            if (loadedIds[0]) {
+              setEditingLandscapeId(loadedIds[0]);
             }
           } else {
             const initSession: Session = {
@@ -118,11 +144,15 @@ export default function AwakeSanctuary() {
               title: "Somatic Inquiry",
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
+              landscapeIds: ["guillaume"],
               landscapeId: "guillaume",
               messages: [],
             };
             setSessions([initSession]);
-            selectActiveSession(initSession.id);
+            setActiveSessionId(initSession.id);
+            localStorage.setItem("awake_active_session_id", initSession.id);
+            setActiveLandscapeIds(["guillaume"]);
+            setEditingLandscapeId("guillaume");
             fetch("/api/sessions", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -146,16 +176,6 @@ export default function AwakeSanctuary() {
       const savedSettings = localStorage.getItem("awake_settings");
       if (savedSettings) {
         setSettings(JSON.parse(savedSettings));
-      }
-
-      const savedActiveLandscapes = localStorage.getItem("awake_active_landscapes");
-      if (savedActiveLandscapes) {
-        try {
-          const parsed = JSON.parse(savedActiveLandscapes);
-          if (Array.isArray(parsed)) {
-            setActiveLandscapeIds(parsed);
-          }
-        } catch {}
       }
 
       const savedEditingLandscape = localStorage.getItem("awake_editing_landscape");
@@ -234,9 +254,22 @@ export default function AwakeSanctuary() {
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0];
 
   const handleToggleLandscape = (id: string) => {
-    setActiveLandscapeIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+    setActiveLandscapeIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      // Update active session with the new landscape selection
+      if (activeSession) {
+        const updated = {
+          ...activeSession,
+          landscapeIds: next,
+          landscapeId: next[0] || null,
+        };
+        setSessions((sessionsPrev) =>
+          sessionsPrev.map((s) => (s.id === activeSession.id ? updated : s))
+        );
+        saveSessionToDisk(updated);
+      }
+      return next;
+    });
   };
 
   const getActiveLandscapesSummary = () => {
@@ -271,11 +304,13 @@ export default function AwakeSanctuary() {
       title: "New Inquiry",
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
+      landscapeIds: [...activeLandscapeIds],
       landscapeId: activeLandscapeIds[0] || null,
       messages: [],
     };
     setSessions((prev) => [newSession, ...prev]);
-    selectActiveSession(newSession.id);
+    setActiveSessionId(newSession.id);
+    localStorage.setItem("awake_active_session_id", newSession.id);
     saveSessionToDisk(newSession);
   };
 
@@ -316,13 +351,11 @@ export default function AwakeSanctuary() {
     if (!restored) return;
 
     // Add to active sessions without duplicating and preserve chronological ordering (newest first)
-    setSessions((prev) => {
-      if (prev.some((s) => s.id === id)) {
-        return prev;
-      }
-      return sortSessionsNewestFirst([restored, ...prev]);
-    });
-    selectActiveSession(id);
+    const updatedSessions = sessions.some((s) => s.id === id)
+      ? sessions
+      : sortSessionsNewestFirst([restored, ...sessions]);
+    setSessions(updatedSessions);
+    selectActiveSession(id, updatedSessions);
 
     try {
       await fetch("/api/sessions", {

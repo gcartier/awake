@@ -9,7 +9,8 @@ export interface Session {
   title: string;
   createdAt: string;
   updatedAt: string;
-  landscapeId: string | null;
+  landscapeIds: string[];
+  landscapeId?: string | null;
   messages: Message[];
 }
 

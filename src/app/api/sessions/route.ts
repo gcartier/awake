@@ -22,7 +22,18 @@ export async function GET(req: NextRequest) {
         try {
           const filePath = path.join(targetDir, filename);
           const raw = await fs.readFile(filePath, "utf-8");
-          return JSON.parse(raw);
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") {
+            // Ensure landscapeIds is present; default to guillaume if missing
+            if (!Array.isArray(parsed.landscapeIds)) {
+              if (parsed.landscapeId) {
+                parsed.landscapeIds = [parsed.landscapeId];
+              } else {
+                parsed.landscapeIds = ["guillaume"];
+              }
+            }
+          }
+          return parsed;
         } catch {
           return null;
         }
