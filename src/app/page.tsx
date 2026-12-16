@@ -275,7 +275,7 @@ export default function AwakeSanctuary() {
   const getActiveLandscapesSummary = () => {
     if (activeLandscapeIds.length === 0) return "No Landscape";
     const selected = landscapes.filter((l) => activeLandscapeIds.includes(l.id));
-    if (selected.length === 0) return "Landscape";
+    if (selected.length === 0) return "Not Found";
     return selected.map((l) => l.name).join(", ");
   };
 
