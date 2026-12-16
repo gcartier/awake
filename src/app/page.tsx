@@ -701,7 +701,7 @@ export default function AwakeSanctuary() {
               chatEl.scrollTop += e.deltaY;
             }
           }}
-          className="fixed inset-0 z-[25] bg-black/[0.02] cursor-pointer"
+          className="fixed inset-0 z-[25] bg-transparent cursor-pointer"
         />
       )}
 

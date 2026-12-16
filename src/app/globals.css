@@ -20,8 +20,8 @@
 [data-theme="light"],
 [data-theme="dawn"] {
   --bg-sanctuary: #f7f3eb;
-  --bg-card: #ffffff;
-  --bg-card-hover: #fcf9f2;
+  --bg-card: #faf8f5;
+  --bg-card-hover: #f3efe8;
   --bg-bubble: #ffffff;
   --bg-input: #f0ebe0;
   --text-main: #24201c;
