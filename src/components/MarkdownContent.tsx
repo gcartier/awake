@@ -4,10 +4,48 @@ import React from "react";
 
 interface MarkdownContentProps {
   content: string;
+  searchHighlight?: string;
+}
+
+// Helper to highlight search query inside a plain string
+function highlightText(text: string, query?: string): React.ReactNode {
+  if (!query || !query.trim()) return text;
+  const q = query.trim().toLowerCase();
+  const lower = text.toLowerCase();
+  const idx = lower.indexOf(q);
+  if (idx === -1) return text;
+
+  const nodes: React.ReactNode[] = [];
+  let remaining = text;
+  let remainingLower = lower;
+
+  while (true) {
+    const matchIndex = remainingLower.indexOf(q);
+    if (matchIndex === -1) {
+      nodes.push(remaining);
+      break;
+    }
+    if (matchIndex > 0) {
+      nodes.push(remaining.slice(0, matchIndex));
+    }
+    const matchWord = remaining.slice(matchIndex, matchIndex + q.length);
+    nodes.push(
+      <mark
+        key={`match-${nodes.length}`}
+        className="sanctuary-search-hit bg-[var(--amber-soft)]/35 text-[var(--text-main)] rounded px-1 py-0.5 font-medium transition-colors"
+      >
+        {matchWord}
+      </mark>
+    );
+    remaining = remaining.slice(matchIndex + q.length);
+    remainingLower = remainingLower.slice(matchIndex + q.length);
+  }
+
+  return <>{nodes}</>;
 }
 
 // Parse inline formatting: **bold**, *italic*, `code`
-function renderInline(text: string): React.ReactNode[] {
+function renderInline(text: string, searchHighlight?: string): React.ReactNode[] {
   // Regex to match bold, italic, code
   const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
   const parts = text.split(tokenRegex);
@@ -16,14 +54,14 @@ function renderInline(text: string): React.ReactNode[] {
     if (part.startsWith("**") && part.endsWith("**") && part.length >= 4) {
       return (
         <strong key={i} className="font-semibold text-[var(--text-main)]">
-          {part.slice(2, -2)}
+          {highlightText(part.slice(2, -2), searchHighlight)}
         </strong>
       );
     }
     if (part.startsWith("*") && part.endsWith("*") && part.length >= 2) {
       return (
         <em key={i} className="italic text-[var(--text-main)]">
-          {part.slice(1, -1)}
+          {highlightText(part.slice(1, -1), searchHighlight)}
         </em>
       );
     }
@@ -33,15 +71,15 @@ function renderInline(text: string): React.ReactNode[] {
           key={i}
           className="px-1.5 py-0.5 rounded bg-[var(--bg-input)] font-mono text-xs text-[var(--amber-soft)]"
         >
-          {part.slice(1, -1)}
+          {highlightText(part.slice(1, -1), searchHighlight)}
         </code>
       );
     }
-    return part;
+    return <React.Fragment key={i}>{highlightText(part, searchHighlight)}</React.Fragment>;
   });
 }
 
-export function MarkdownContent({ content }: MarkdownContentProps) {
+export function MarkdownContent({ content, searchHighlight }: MarkdownContentProps) {
   if (!content) return null;
 
   // Split into paragraphs / blocks by double newlines
@@ -60,7 +98,7 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
               key={blockIdx}
               className="font-serif text-lg font-medium text-[var(--text-main)] pt-2"
             >
-              {renderInline(trimmed.slice(4))}
+              {renderInline(trimmed.slice(4), searchHighlight)}
             </h3>
           );
         }
@@ -70,7 +108,7 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
               key={blockIdx}
               className="font-serif text-xl font-medium text-[var(--text-main)] pt-3"
             >
-              {renderInline(trimmed.slice(3))}
+              {renderInline(trimmed.slice(3), searchHighlight)}
             </h2>
           );
         }
@@ -86,7 +124,7 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
               key={blockIdx}
               className="pl-4 border-l-2 border-[var(--amber-glow)] italic font-serif text-[var(--text-muted)] my-3"
             >
-              {renderInline(quoteLines)}
+              {renderInline(quoteLines, searchHighlight)}
             </blockquote>
           );
         }
@@ -104,7 +142,7 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
                 const itemText = line.trim().replace(/^[\*\-]\s+/, "");
                 return (
                   <li key={lineIdx} className="leading-relaxed">
-                    {renderInline(itemText)}
+                    {renderInline(itemText, searchHighlight)}
                   </li>
                 );
               })}
@@ -121,7 +159,7 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
                 const itemText = line.trim().replace(/^\d+\.\s+/, "");
                 return (
                   <li key={lineIdx} className="leading-relaxed">
-                    {renderInline(itemText)}
+                    {renderInline(itemText, searchHighlight)}
                   </li>
                 );
               })}
@@ -135,7 +173,7 @@ export function MarkdownContent({ content }: MarkdownContentProps) {
             {lines.map((line, lineIdx) => (
               <React.Fragment key={lineIdx}>
                 {lineIdx > 0 && <br />}
-                {renderInline(line)}
+                {renderInline(line, searchHighlight)}
               </React.Fragment>
             ))}
           </p>

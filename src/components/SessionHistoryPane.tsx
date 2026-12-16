@@ -17,6 +17,10 @@ interface SessionHistoryPaneProps {
   onEmptyTrash: () => void;
   onPruneActiveSessions: (ids: string[]) => void;
   onPruneTrashSessions: (ids: string[]) => void;
+  searchQuery: string;
+  activeSearchHighlight?: string;
+  onSearchQueryChange: (q: string) => void;
+  onSelectSearchResult: (sessionId: string, query: string) => void;
 }
 
 export function SessionHistoryPane({
@@ -33,21 +37,25 @@ export function SessionHistoryPane({
   onEmptyTrash,
   onPruneActiveSessions,
   onPruneTrashSessions,
+  searchQuery,
+  activeSearchHighlight,
+  onSearchQueryChange,
+  onSelectSearchResult,
 }: SessionHistoryPaneProps) {
-  const [tab, setTab] = useState<"active" | "trash">("active");
+  const [tab, setTab] = useState<"active" | "search" | "trash">("active");
   const [trashedIds, setTrashedIds] = useState<Set<string>>(new Set());
   const [restoredIds, setRestoredIds] = useState<Set<string>>(new Set());
   const [confirmingEmptyTrash, setConfirmingEmptyTrash] = useState(false);
 
-  // Clean up dimmed items when crossing between Inquiries and Trash
-  const handleSwitchTab = (newTab: "active" | "trash") => {
+  // Clean up dimmed items when crossing between Inquiries, Search, and Trash
+  const handleSwitchTab = (newTab: "active" | "search" | "trash") => {
     setConfirmingEmptyTrash(false);
     if (newTab === "trash") {
       if (trashedIds.size > 0) {
         onPruneActiveSessions(Array.from(trashedIds));
         setTrashedIds(new Set());
       }
-    } else {
+    } else if (newTab === "active") {
       if (restoredIds.size > 0) {
         onPruneTrashSessions(Array.from(restoredIds));
         setRestoredIds(new Set());
@@ -106,6 +114,17 @@ export function SessionHistoryPane({
             }`}
           >
             Inquiries
+          </button>
+          <span className="text-xs text-[var(--border-line)]">•</span>
+          <button
+            onClick={() => handleSwitchTab("search")}
+            className={`font-serif text-sm tracking-wide transition-colors cursor-pointer ${
+              tab === "search"
+                ? "text-[var(--text-main)] font-medium border-b border-[var(--amber-soft)] pb-0.5"
+                : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
+            }`}
+          >
+            Search
           </button>
           <span className="text-xs text-[var(--border-line)]">•</span>
           <button
@@ -221,6 +240,225 @@ export function SessionHistoryPane({
             )}
           </div>
         </>
+      ) : tab === "search" ? (
+        /* Search Tab */
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="p-3 border-b border-[var(--border-line)]">
+            <div className="relative flex items-center">
+              <span className="absolute left-3 text-[var(--text-faint)] pointer-events-none">
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                  />
+                </svg>
+              </span>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => onSearchQueryChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && searchQuery.trim()) {
+                    const q = searchQuery.trim().toLowerCase();
+                    const activeSessionMatches = sessions.some(
+                      (s) =>
+                        s.id === activeSessionId &&
+                        ((s.title || "").toLowerCase().includes(q) ||
+                          s.messages?.some((m) => m.content && m.content.toLowerCase().includes(q)))
+                    );
+
+                    // If the active highlight hasn't been set yet (or user switched query), activate it on Enter
+                    if (!activeSearchHighlight || activeSearchHighlight.toLowerCase() !== q) {
+                      e.preventDefault();
+                      const targetId = activeSessionMatches
+                        ? activeSessionId
+                        : sessions.find((session) => {
+                            if ((session.title || "").toLowerCase().includes(q)) return true;
+                            return session.messages?.some((m) => m.content && m.content.toLowerCase().includes(q));
+                          })?.id;
+
+                      if (targetId) {
+                        onSelectSearchResult(targetId, searchQuery);
+                      }
+                    }
+                    // If active highlight is already active and matches current session, let global Enter cycle through the hits!
+                  }
+                }}
+                placeholder="Search across all inquiries..."
+                autoFocus
+                className="sanctuary-search-input w-full pl-8 pr-7 py-2 text-xs bg-[var(--bg-input)] border border-[var(--border-line)] rounded-xl text-[var(--text-main)] placeholder-[var(--text-faint)] focus:outline-none focus:border-[var(--amber-soft)] transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => onSearchQueryChange("")}
+                  className="absolute right-2.5 text-[var(--text-faint)] hover:text-[var(--text-main)] text-sm cursor-pointer"
+                  title="Clear search"
+                >
+                  &times;
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">
+            {!searchQuery.trim() ? (
+              <div className="p-8 text-center text-xs text-[var(--text-faint)] font-serif italic">
+                Type words or phrases to search through all sessions.
+              </div>
+            ) : (() => {
+              const q = searchQuery.trim().toLowerCase();
+              const countOccurrences = (str: string) => {
+                let count = 0;
+                let pos = 0;
+                const lower = str.toLowerCase();
+                while (true) {
+                  const idx = lower.indexOf(q, pos);
+                  if (idx === -1) break;
+                  count++;
+                  pos = idx + q.length;
+                }
+                return count;
+              };
+
+              const matchedSessions = sessions
+                .map((session) => {
+                  const matchingMessages: { role: string; content: string }[] = [];
+                  let totalMatches = 0;
+
+                  if (session.messages) {
+                    for (const m of session.messages) {
+                      if (m.content) {
+                        const occurrences = countOccurrences(m.content);
+                        if (occurrences > 0) {
+                          totalMatches += occurrences;
+                          matchingMessages.push(m);
+                        }
+                      }
+                    }
+                  }
+
+                  if (totalMatches === 0 && (session.title || "").toLowerCase().includes(q)) {
+                    totalMatches += countOccurrences(session.title || "");
+                  }
+
+                  if (totalMatches === 0) {
+                    return null;
+                  }
+
+                  return {
+                    session,
+                    matchingMessages,
+                    totalMatches,
+                  };
+                })
+                .filter(Boolean) as {
+                  session: Session;
+                  matchingMessages: { role: string; content: string }[];
+                  totalMatches: number;
+                }[];
+
+              if (matchedSessions.length === 0) {
+                return (
+                  <div className="p-8 text-center text-xs text-[var(--text-faint)] font-serif italic">
+                    No inquiries found matching &ldquo;{searchQuery}&rdquo;.
+                  </div>
+                );
+              }
+
+              return matchedSessions.map(({ session, matchingMessages, totalMatches }) => {
+                const isSelectedResult = session.id === activeSessionId && Boolean(activeSessionId);
+                const dateDisplay = formatSessionDate(session);
+
+                // Helper to render text with highlighted query
+                const highlightMatch = (text: string) => {
+                  const lower = text.toLowerCase();
+                  const idx = lower.indexOf(q);
+                  if (idx === -1) return text;
+
+                  // Extract a snippet around the match
+                  const start = Math.max(0, idx - 40);
+                  const end = Math.min(text.length, idx + q.length + 60);
+                  const prefix = start > 0 ? "..." : "";
+                  const suffix = end < text.length ? "..." : "";
+                  const snippet = text.slice(start, end);
+
+                  const snippetLower = snippet.toLowerCase();
+                  const snippetIdx = snippetLower.indexOf(q);
+                  if (snippetIdx === -1) return snippet;
+
+                  const before = snippet.slice(0, snippetIdx);
+                  const matchStr = snippet.slice(snippetIdx, snippetIdx + q.length);
+                  const after = snippet.slice(snippetIdx + q.length);
+
+                  return (
+                    <span>
+                      {prefix}
+                      {before}
+                      <mark className="bg-[var(--amber-soft)]/30 text-[var(--text-main)] rounded px-1 py-0.2 font-semibold">
+                        {matchStr}
+                      </mark>
+                      {after}
+                      {suffix}
+                    </span>
+                  );
+                };
+
+                return (
+                  <div
+                    key={session.id}
+                    onClick={() => onSelectSearchResult(session.id, searchQuery)}
+                    className={`w-full p-3 rounded-xl border text-left transition-all group cursor-pointer ${
+                      isSelectedResult
+                        ? "bg-[var(--bg-input)] border-[var(--border-glow)] text-[var(--text-main)] shadow-sm"
+                        : "bg-transparent border-transparent text-[var(--text-muted)] hover:bg-[var(--bg-input)] hover:text-[var(--text-main)]"
+                    }`}
+                  >
+                    {/* Header: Inquiry title / first message (up to 2 lines) and match badge */}
+                    <div className="flex items-start justify-between gap-2.5 mb-2">
+                      <div className="font-serif text-[13px] font-medium text-[var(--text-muted)] line-clamp-2 leading-snug break-words group-hover:text-[var(--text-main)] transition-colors">
+                        {session.messages && session.messages.length > 0 && session.messages[0].role === "user"
+                          ? session.messages[0].content
+                          : (session.title || "Untitled Session")}
+                      </div>
+                      {totalMatches > 0 && (
+                        <span className="text-[10px] text-[var(--amber-soft)] font-mono shrink-0 pt-0.5">
+                          {totalMatches} match{totalMatches > 1 ? "es" : ""}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Excerpt matches: Prominent reading style */}
+                    {matchingMessages.length > 0 && (
+                      <div className="space-y-1.5 font-serif text-sm text-[var(--text-main)] leading-relaxed border-l-2 border-[var(--amber-soft)]/60 pl-2.5 my-1">
+                        {matchingMessages.slice(0, 2).map((m, mIdx) => (
+                          <div key={mIdx} className="line-clamp-2">
+                            <span className="not-italic font-sans text-[10px] tracking-wider uppercase text-[var(--amber-soft)] mr-1.5 font-medium">
+                              {m.role === "user" ? "You" : "Awake"}
+                            </span>
+                            <span className="opacity-90">{highlightMatch(m.content)}</span>
+                          </div>
+                        ))}
+                        {matchingMessages.length > 2 && (
+                          <div className="font-sans text-[11px] text-[var(--text-faint)] not-italic">
+                            +{matchingMessages.length - 2} more match{matchingMessages.length - 2 > 1 ? "es" : ""}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {dateDisplay && (
+                      <div className="text-[10px] text-[var(--text-faint)] mt-1.5">
+                        {dateDisplay}
+                      </div>
+                    )}
+                  </div>
+                );
+              });
+            })()}
+          </div>
+        </div>
       ) : (
         /* Trash Tab */
         <div className="flex-1 flex flex-col">

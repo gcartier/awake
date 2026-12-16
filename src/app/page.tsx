@@ -58,6 +58,8 @@ export default function AwakeSanctuary() {
   const lastScrollYRef = useRef<number>(0);
 
   const [trashSessions, setTrashSessions] = useState<Session[]>([]);
+  const [sessionSearchQuery, setSessionSearchQuery] = useState<string>("");
+  const [activeSearchHighlight, setActiveSearchHighlight] = useState<string>("");
 
   const loadLandscapes = async () => {
     try {
@@ -569,6 +571,7 @@ export default function AwakeSanctuary() {
   const closePanes = () => {
     setIsHistoryOpen(false);
     setIsLandscapeOpen(false);
+    setActiveSearchHighlight("");
   };
 
   if (!isClient) {
@@ -660,6 +663,7 @@ export default function AwakeSanctuary() {
           isStreaming={isStreaming}
           streamingContent={streamingContent}
           isPaneOpen={isHistoryOpen || isLandscapeOpen}
+          searchHighlight={isHistoryOpen ? activeSearchHighlight : ""}
           onClosePanes={closePanes}
           onSendMessage={handleSendMessage}
           onEditMessage={handleEditMessage}
@@ -704,12 +708,16 @@ export default function AwakeSanctuary() {
       {/* Collapsible Session History Drawer */}
       <SessionHistoryPane
         isOpen={isHistoryOpen}
-        onToggle={() => setIsHistoryOpen(false)}
+        onToggle={() => {
+          setIsHistoryOpen(false);
+          setActiveSearchHighlight("");
+        }}
         sessions={sessions}
         trashSessions={trashSessions}
         activeSessionId={activeSessionId}
         onSelectSession={(id) => {
           selectActiveSession(id);
+          setActiveSearchHighlight("");
         }}
         onNewSession={handleCreateNewSession}
         onDeleteSession={handleDeleteSession}
@@ -718,6 +726,17 @@ export default function AwakeSanctuary() {
         onEmptyTrash={handleEmptyTrash}
         onPruneActiveSessions={handlePruneActiveSessions}
         onPruneTrashSessions={handlePruneTrashSessions}
+        searchQuery={sessionSearchQuery}
+        activeSearchHighlight={activeSearchHighlight}
+        onSearchQueryChange={(q) => {
+          setSessionSearchQuery(q);
+          // Typing clears the active highlight so main window doesn't flutter
+          setActiveSearchHighlight("");
+        }}
+        onSelectSearchResult={(id, query) => {
+          selectActiveSession(id);
+          setActiveSearchHighlight(query);
+        }}
       />
 
       {/* Collapsible Landscape Drawer */}

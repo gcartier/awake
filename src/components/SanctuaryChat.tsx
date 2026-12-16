@@ -10,6 +10,7 @@ interface SanctuaryChatProps {
   isStreaming: boolean;
   streamingContent: string;
   isPaneOpen?: boolean;
+  searchHighlight?: string;
   onClosePanes?: () => void;
   onSendMessage: (text: string) => void;
   onEditMessage?: (index: number, newText: string) => void;
@@ -24,6 +25,7 @@ export function SanctuaryChat({
   isStreaming,
   streamingContent,
   isPaneOpen = false,
+  searchHighlight,
   onClosePanes,
   onSendMessage,
   onEditMessage,
@@ -45,6 +47,148 @@ export function SanctuaryChat({
   const prevSessionIdRef = useRef<string | undefined>(sessionId);
   const prevIsPaneOpenRef = useRef<boolean>(isPaneOpen);
   const isAtBottomRef = useRef<boolean>(true);
+
+  const [activeHitIndex, setActiveHitIndex] = useState<number>(0);
+  const [totalHits, setTotalHits] = useState<number>(0);
+
+  // Helper to highlight search query inside a plain string for user bubbles
+  const renderUserTextWithHighlight = (text: string) => {
+    if (!searchHighlight || !searchHighlight.trim()) return text;
+    const q = searchHighlight.trim().toLowerCase();
+    const lower = text.toLowerCase();
+    const idx = lower.indexOf(q);
+    if (idx === -1) return text;
+
+    const nodes: React.ReactNode[] = [];
+    let remaining = text;
+    let remainingLower = lower;
+
+    while (true) {
+      const matchIndex = remainingLower.indexOf(q);
+      if (matchIndex === -1) {
+        nodes.push(remaining);
+        break;
+      }
+      if (matchIndex > 0) {
+        nodes.push(remaining.slice(0, matchIndex));
+      }
+      const matchWord = remaining.slice(matchIndex, matchIndex + q.length);
+      nodes.push(
+        <mark
+          key={`match-${nodes.length}`}
+          className="sanctuary-search-hit bg-[var(--amber-soft)]/35 text-[var(--text-main)] rounded px-1 py-0.5 font-medium transition-colors"
+        >
+          {matchWord}
+        </mark>
+      );
+      remaining = remaining.slice(matchIndex + q.length);
+      remainingLower = remainingLower.slice(matchIndex + q.length);
+    }
+
+    return <>{nodes}</>;
+  };
+
+  // Find all search hit elements in the DOM and synchronize active highlight
+  useEffect(() => {
+    if (!searchHighlight || !searchHighlight.trim()) {
+      setTotalHits(0);
+      setActiveHitIndex(0);
+      return;
+    }
+
+    // Allow DOM to render highlights
+    const timer = setTimeout(() => {
+      if (!streamContainerRef.current) return;
+      const hits = streamContainerRef.current.querySelectorAll<HTMLElement>("mark.sanctuary-search-hit");
+      setTotalHits(hits.length);
+      if (hits.length > 0) {
+        // Reset or clamp index
+        setActiveHitIndex((prev) => {
+          const validIndex = prev >= 0 && prev < hits.length ? prev : 0;
+          hits.forEach((el, idx) => {
+            if (idx === validIndex) {
+              el.classList.add("active-hit");
+              el.scrollIntoView({ behavior: "smooth", block: "center" });
+            } else {
+              el.classList.remove("active-hit");
+            }
+          });
+          return validIndex;
+        });
+      }
+    }, 60);
+
+    return () => clearTimeout(timer);
+  }, [searchHighlight, sessionId, messages]);
+
+  const handlePrevHit = () => {
+    if (totalHits === 0 || !streamContainerRef.current) return;
+    const hits = streamContainerRef.current.querySelectorAll<HTMLElement>("mark.sanctuary-search-hit");
+    if (hits.length === 0) return;
+
+    setActiveHitIndex((prev) => {
+      const nextIndex = (prev - 1 + hits.length) % hits.length;
+      hits.forEach((el, idx) => {
+        if (idx === nextIndex) {
+          el.classList.add("active-hit");
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        } else {
+          el.classList.remove("active-hit");
+        }
+      });
+      return nextIndex;
+    });
+  };
+
+  const handleNextHit = () => {
+    if (totalHits === 0 || !streamContainerRef.current) return;
+    const hits = streamContainerRef.current.querySelectorAll<HTMLElement>("mark.sanctuary-search-hit");
+    if (hits.length === 0) return;
+
+    setActiveHitIndex((prev) => {
+      const nextIndex = (prev + 1) % hits.length;
+      hits.forEach((el, idx) => {
+        if (idx === nextIndex) {
+          el.classList.add("active-hit");
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        } else {
+          el.classList.remove("active-hit");
+        }
+      });
+      return nextIndex;
+    });
+  };
+
+  // Enable Enter / Shift+Enter to cycle search hits when search is active
+  useEffect(() => {
+    if (!searchHighlight || !searchHighlight.trim() || totalHits === 0) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't intercept when user is typing in chat textarea or edit mode
+      const activeEl = document.activeElement;
+      if (
+        activeEl &&
+        (activeEl.tagName === "TEXTAREA" ||
+          (activeEl.tagName === "INPUT" &&
+            (activeEl as HTMLInputElement).type !== "button" &&
+            !(activeEl as HTMLInputElement).classList.contains("sanctuary-search-input")))
+      ) {
+        return;
+      }
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handlePrevHit();
+        } else {
+          handleNextHit();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [searchHighlight, totalHits, activeHitIndex]);
 
   const checkIfAtBottom = () => {
     if (!streamContainerRef.current) return true;
@@ -123,7 +267,7 @@ export function SanctuaryChat({
     };
   }, [sessionId, messages]);
 
-  // When switching sessions, immediately scroll to the top and reset edit/hover state
+  // When switching sessions, immediately scroll to the top and reset edit/hover state (unless there is an active search highlight)
   useEffect(() => {
     if (prevSessionIdRef.current !== sessionId) {
       prevSessionIdRef.current = sessionId;
@@ -132,9 +276,11 @@ export function SanctuaryChat({
       setHoveredMessageIndex(null);
       isAtBottomRef.current = false;
       setIsAtBottom(false);
-      scrollToTop();
+      if (!searchHighlight || !searchHighlight.trim()) {
+        scrollToTop();
+      }
     }
-  }, [sessionId]);
+  }, [sessionId, searchHighlight]);
 
   // When a side pane closes or opens, re-evaluate scroll pill visibility
   useEffect(() => {
@@ -235,8 +381,17 @@ export function SanctuaryChat({
         id="sanctuary-chat-stream"
         ref={streamContainerRef}
         onScroll={handleContainerScroll}
-        className="flex-1 w-full overflow-y-auto overscroll-contain"
+        className="flex-1 w-full overflow-y-auto overscroll-contain relative"
       >
+        {/* Floating Search Hit Navigator */}
+        {Boolean(searchHighlight && searchHighlight.trim() && totalHits > 0) && (
+          <div className="sticky top-4 z-40 float-right mr-4 sm:mr-8 flex items-center gap-2 bg-[var(--bg-card)]/95 backdrop-blur-md border border-[var(--border-line)] shadow-lg rounded-full px-3 py-1.5 text-xs text-[var(--text-main)] animate-fade-in">
+            <span className="font-mono text-[11px] text-[var(--amber-soft)] font-medium">
+              {activeHitIndex + 1} of {totalHits}
+            </span>
+          </div>
+        )}
+
         <div className="w-full max-w-3xl mx-auto px-4 py-8 space-y-8">
         {messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center p-8 space-y-6 animate-fade-in my-auto">
@@ -320,7 +475,7 @@ export function SanctuaryChat({
                     className="relative max-w-[85%] sm:max-w-[75%]"
                   >
                     <div className="rounded-2xl px-5 py-3.5 bg-[var(--bg-bubble)] border border-[var(--border-line)] text-[17px] text-[var(--text-main)] leading-relaxed shadow-sm">
-                      {msg.content}
+                      {renderUserTextWithHighlight(msg.content)}
                     </div>
 
                     {/* Action buttons on hover */}
@@ -375,7 +530,7 @@ export function SanctuaryChat({
                     AWAKE
                   </div>
                   <div className="font-serif text-base sm:text-lg text-[var(--text-main)] leading-relaxed selection:bg-[var(--amber-glow)]/25">
-                    <MarkdownContent content={msg.content} />
+                    <MarkdownContent content={msg.content} searchHighlight={searchHighlight} />
                   </div>
                 </div>
               )}
