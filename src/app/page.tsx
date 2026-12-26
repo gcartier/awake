@@ -109,6 +109,27 @@ export default function AwakeSanctuary() {
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
+
+  // Handle Escape key: close modal first, then open panes, preventing de-fullscreen
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (isSettingsOpen) {
+          e.preventDefault();
+          e.stopPropagation();
+          setIsSettingsOpen(false);
+        } else if (isHistoryOpen || isLandscapeOpen) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (isHistoryOpen) setIsHistoryOpen(false);
+          if (isLandscapeOpen) setIsLandscapeOpen(false);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isSettingsOpen, isHistoryOpen, isLandscapeOpen]);
   useEffect(() => {
     setIsClient(true);
     try {
